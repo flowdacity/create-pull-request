@@ -1,0 +1,109 @@
+name: Create pull request
+description: >
+  Commits the changes in the working tree to one fixed branch and keeps a single
+  pull request for it up to date, instead of opening a new pull request for every
+  change. If there is nothing to change any more, the open pull request is closed.
+branding:
+  icon: git-pull-request
+  color: blue
+
+inputs:
+  github-token:
+    required: true
+    description: >
+      A token that allows pushing a branch and creating, editing and closing pull
+      requests in this repository. Pull requests opened with the workflow's own
+      GITHUB_TOKEN do not trigger other workflows (such as CI), so use a personal
+      access token or a GitHub App token for that.
+
+  branch:
+    required: true
+    description: >
+      The one branch the pull request is made from. Use the same name for every run
+      (do not put a version in it): it is overwritten (force-pushed) on every
+      change, so never push your own commits to it. It must not be the prefix of
+      other branch names (a branch `a/b` cannot exist next to `a/b/c`).
+
+  title:
+    required: true
+    description: "Title of the pull request. Updated on every change."
+
+  body:
+    required: false
+    default: ""
+    description: "Body of the pull request. A diff of the changed lines is appended. Updated on every change."
+
+  files:
+    required: false
+    default: ""
+    description: >
+      The files to commit, one per line, relative to the repository root. New files
+      have to be listed here. Defaults to every modification of a file that is
+      already tracked, plus whatever the job has staged with `git add`.
+
+  commit-message:
+    required: false
+    default: ""
+    description: "Commit message. Defaults to the title."
+
+  base-branch:
+    required: false
+    default: ${{ github.ref_name }}
+    description: "Branch the pull request targets. The job must have checked out this branch."
+
+  labels:
+    required: false
+    default: ""
+    description: >
+      Comma-separated labels to add when the pull request is created. A label that
+      cannot be added only produces a warning.
+
+  commit-user-name:
+    required: false
+    default: "github-actions[bot]"
+    description: >
+      Login of the account the commit is attributed to, e.g. `<app-slug>[bot]` for a
+      GitHub App. It should be the account `github-token` belongs to: when the
+      token's own login cannot be determined (GITHUB_TOKEN, GitHub App tokens), it is
+      used to recognise the pull requests of this action.
+
+  commit-user-id:
+    required: false
+    default: ""
+    description: >
+      Numeric user ID of that account, used to build the commit email
+      <id>+<login>@users.noreply.github.com. Looked up if it is not given.
+
+outputs:
+  result:
+    description: >
+      What the run did: `created`, `updated`, `unchanged`, `declined`, `closed` or
+      `up-to-date` (see the README).
+    value: ${{ steps.create.outputs.result }}
+  created:
+    description: "'true' if this run created a pull request, otherwise 'false'."
+    value: ${{ steps.create.outputs.created }}
+  pull-request-url:
+    description: "URL of the branch's pull request that was created, updated, closed or left as it is (empty if there is none)."
+    value: ${{ steps.create.outputs.pull-request-url }}
+
+runs:
+  using: composite
+  steps:
+    - name: Create or update pull request
+      id: create
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        GH_REPO: ${{ github.repository }}
+        SERVER_URL: ${{ github.server_url }}
+        BRANCH: ${{ inputs.branch }}
+        BASE_BRANCH: ${{ inputs.base-branch }}
+        TITLE: ${{ inputs.title }}
+        BODY: ${{ inputs.body }}
+        FILES: ${{ inputs.files }}
+        COMMIT_MESSAGE: ${{ inputs.commit-message }}
+        LABELS: ${{ inputs.labels }}
+        COMMIT_USER_NAME: ${{ inputs.commit-user-name }}
+        COMMIT_USER_ID: ${{ inputs.commit-user-id }}
+      run: '"${GITHUB_ACTION_PATH}/create-pull-request.sh"'

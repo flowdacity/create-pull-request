@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the tests
+        run: python3 -m unittest discover -s tests -v
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run shellcheck
+        run: shellcheck create-pull-request.sh
+
+      - name: Audit the action and the workflows
+        run: |
+          pipx install "$(grep '^zizmor==' requirements-workflows.txt)"
+          zizmor --format=github --offline .
+
+  action:
+    # Runs the action itself, with nothing to change. It never opens a pull request.
+    name: Run the action
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the action
+        id: action
+        uses: ./ # zizmor: ignore[self-repository] The checkout above has this commit
+        with:
+          github-token: ${{ github.token }}
+          branch: test/nothing-to-change
+          title: Nothing to change
+
+      - name: Check the outputs
+        env:
+          RESULT: ${{ steps.action.outputs.result }}
+          CREATED: ${{ steps.action.outputs.created }}
+        run: |
+          echo "result=${RESULT} created=${CREATED}"
+          [ "${RESULT}" = "up-to-date" ]
+          [ "${CREATED}" = "false" ]
+
+  # The one status check to require in a ruleset. A new job that must pass before a merge only has to be added to `needs`.
+  ci-passed:
+    name: CI passed
+    needs:
+      - test
+      - lint
+      - action
+    # Always run: a skipped job satisfies a required status check, so a failed job above must not skip this one.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check the results of the required jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "${NEEDS}"
+          jq -e 'all(.[]; .result == "success")' <<< "${NEEDS}" > /dev/null
