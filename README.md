@@ -169,25 +169,6 @@ packages:
 python3 -m unittest discover -s tests
 ```
 
-## Credits
-
-This action is based on
-[Quantum-Electronic-Devices/create-pull-request](https://github.com/Quantum-Electronic-Devices/create-pull-request)
-v2.1.2 by Patrick Baus. It has the same inputs, outputs and results. These parts
-behave differently:
-
-- Commits by others are also protected on a branch without a pull request and
-  when an obsolete pull request is closed.
-- A declined change stays declined when the base branch changes the same file
-  elsewhere, or when the branch was updated before the pull request was closed.
-- An update that fails after the push is completed by the next run.
-- File mode changes, renames and file names with special characters work.
-- Changed lines that start with `-` or `+`, such as Markdown list items, are shown.
-- `files` commits only the given files, even if others are staged.
-- A changed `base-branch` is applied to the open pull request.
-- `commit-user-id` is optional for every account.
-- Results that are too long for a pull request are shortened instead of failing.
-
 ## License
 
 MIT, see [LICENSE](LICENSE).
